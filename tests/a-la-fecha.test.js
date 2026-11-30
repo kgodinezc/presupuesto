@@ -15,7 +15,7 @@ const leer = (nombre) => {
 test('leerXlsx lee la primera hoja con textos compartidos y números', async () => {
   const filas = await X.leerXlsx(leer('estado_tarjeta_a_la_fecha.xlsx'));
   assert.equal(filas.length, 12);
-  assert.deepEqual([...filas[0]], ['', '5466-37**-****-2222', '', '']);
+  assert.deepEqual([...filas[0]], ['', '5400-00**-****-2222', '', '']);
   assert.deepEqual([...filas[2]], [46331, 'SUPER DE PRUEBA\\ SAN JOSE\\ CRI', '10,000.00 CRC', '']);
   assert.equal(filas[11][2], 107904.1);
   assert.equal(X.fechaExcel(46331), '2026-11-05');

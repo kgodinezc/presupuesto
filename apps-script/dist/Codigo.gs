@@ -934,7 +934,7 @@
 
   /**
    * Estado de cuenta "a la fecha" (Excel de BAC, antes del corte): por tarjeta, una fila con el número
-   * enmascarado ("5466-37**-****-9037"), otra con el nombre y luego fecha | descripción | colones | dólares.
+   * enmascarado ("4000-00**-****-1111"), otra con el nombre y luego fecha | descripción | colones | dólares.
    * Los montos negativos son pagos ("PAGO RECIBIDO…") o notas de crédito. Es un estado parcial: el periodo
    * sale del día de corte y de la última fecha; el estado de cuenta del cierre lo reemplaza al cargarlo.
    * @param {Array<Array>} filas filas de la hoja (ver leerXlsx)

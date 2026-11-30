@@ -253,7 +253,7 @@
       return r;
     }
 
-    // "PAGO 546637******9037" (estado de cuenta) o "PAGO 5466-37**-****-903" (transacciones del mes, recortado)
+    // "PAGO 400000******1111" (estado de cuenta) o "PAGO 4000-00**-****-111" (transacciones del mes, recortado)
     if ((m = c.match(/^PAGO\s+\d{4}[\d*-]*\*[\d*-]*?(\d{3,4})$/i)) || (l.codigo === 'PT' && (m = c.match(/(\d{3,4})\D*$/)))) {
       return { tipo: 'transferencia', categoria: CAT_PAGO_TARJETA, descripcion: 'Pago tarjeta ****' + m[1], comercio: 'Pago tarjeta ****' + m[1] };
     }
