@@ -82,10 +82,12 @@
       <div class="tarjeta formulario">
         <h2>Estados de cuenta</h2>
         <p class="ayuda">Cargue el PDF de BAC de la <b>tarjeta de crédito</b> (al cierre de cada periodo) o de la
-          <b>cuenta bancaria en colones o dólares</b> (al cierre de cada mes). Se lee aquí mismo, en su navegador
+          <b>cuenta bancaria en colones o dólares</b> (al cierre de cada mes). Antes del cierre también sirven el Excel
+          "a la fecha" de la tarjeta y el PDF "Transacciones del mes" de la cuenta; el estado del cierre los reemplaza.
+          Se lee aquí mismo, en su navegador
           (no se sube a ningún servidor), y se compara línea por línea con sus movimientos.</p>
-        <label>Archivo PDF del estado de cuenta (tarjeta o cuenta)
-          <input id="ec-archivo" type="file" accept="application/pdf,.pdf">
+        <label>Archivo del estado de cuenta: PDF (tarjeta o cuenta) o Excel "a la fecha" de la tarjeta
+          <input id="ec-archivo" type="file" accept="application/pdf,.pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
         </label>
         <label id="ec-clave-envoltura" hidden>El PDF tiene contraseña
           <input id="ec-clave" type="password" autocomplete="off" placeholder="Contraseña del PDF">
@@ -190,6 +192,7 @@
   <script src="js/core/resumen.js"></script>
   <script src="js/core/estadoCuenta.js"></script>
   <script src="js/core/estadoBancario.js"></script>
+  <script src="js/core/xlsx.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

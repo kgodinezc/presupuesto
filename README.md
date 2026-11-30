@@ -66,6 +66,14 @@ App web (GitHub Pages) ──► Resumen del mes · gastos vs. presupuesto · al
 
   El **Resumen** muestra las transferencias del mes (recibidas, enviadas, pagos de tarjeta) y las
   entradas, salidas y saldo de cada cuenta cargada.
+- **Estados "a la fecha" (antes del cierre)**: el mismo botón acepta
+  - el **Excel de la tarjeta** que BAC entrega antes del corte (p. ej. "Dic a la fecha"): fecha, comercio y monto en
+    colones o dólares. El periodo sale del día de corte; los pagos ("PAGO RECIBIDO") se listan aparte y las compras de
+    la app más recientes que el último movimiento aparecen como "el banco aún no la registra";
+  - el PDF **"Transacciones del mes"** de la cuenta (Banca en Línea), que se verifica contra su resumen de totales.
+
+  Se concilian igual que los estados del cierre. Al cargar después el estado oficial del mismo periodo, este reemplaza
+  al parcial y reconoce lo que ya se agregó, sin duplicarlo.
 - Se ignoran las autorizaciones de verificación en ₡0,00 / US$0,00.
 
 ### Decisiones de diseño importantes
@@ -138,6 +146,7 @@ app/
   js/core/resumen.js              periodos de corte, totales, presupuesto, alertas, tendencia
   js/core/estadoCuenta.js         lee el estado de cuenta de la tarjeta (PDF) y lo concilia con los movimientos
   js/core/estadoBancario.js       lee el estado de la cuenta bancaria (colones/dólares) y lo concilia
+  js/core/xlsx.js                 lector mínimo de Excel (.xlsx) para el estado "a la fecha" de la tarjeta
   vendor/pdfjs/                   pdf.js 4.10 (Apache-2.0) para leer el PDF en el navegador
 apps-script/
   Main.js                         Gmail → Hoja, disparador, API doGet
