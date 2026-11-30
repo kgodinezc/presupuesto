@@ -15,6 +15,7 @@
   var enNode = typeof module !== 'undefined' && module.exports;
   var Parser = enNode ? require('./parser.js') : root.Presupuesto;
   var Cat = enNode ? require('./categorias.js') : root.Presupuesto;
+  var Res = enNode ? require('./resumen.js') : root.Presupuesto;
 
   var MESES = { ENE: 1, FEB: 2, MAR: 3, ABR: 4, MAY: 5, JUN: 6, JUL: 7, AGO: 8,
     SET: 9, SEP: 9, OCT: 10, NOV: 11, DIC: 12 };
@@ -213,10 +214,122 @@
     };
   }
 
+  // ------------------------------------------------------------ Estado "a la fecha" (Excel)
+
+  var MESES_EC = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SET', 'OCT', 'NOV', 'DIC'];
+
+  /** Celda de fecha: número de serie de Excel o "dd/mm/aaaa". */
+  function fechaCelda(v) {
+    if (typeof v === 'number' && v > 20000 && v < 80000) {
+      return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000).toISOString().slice(0, 10);
+    }
+    var m = String(v || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    return m ? m[3] + '-' + pad(+m[2]) + '-' + pad(+m[1]) : '';
+  }
+
+  /** "18,500.00 CRC", "-1,706.27 USD" o un número -> { monto, moneda } */
+  function montoCelda(v, monedaColumna) {
+    if (typeof v === 'number') return { monto: v, moneda: monedaColumna };
+    var s = String(v || '').trim();
+    var m = s.match(/^(-?)\s*([\d,]*\.?\d+)\s*(CRC|USD)?$/i);
+    if (!m) return null;
+    return { monto: (m[1] ? -1 : 1) * parseFloat(m[2].replace(/,/g, '')), moneda: (m[3] || monedaColumna).toUpperCase() };
+  }
+
+  /** "LA ARTESANIA DEL QUESOSAN JOSE\ CRI" -> "LA ARTESANIA DEL QUESO" (campo de 22 caracteres) */
+  function comercioXlsx(desc) {
+    var s = String(desc || '');
+    var barra = s.indexOf('\\');
+    if (barra < 0) return s.trim();
+    var base = s.slice(0, barra);
+    if (base.length > 22) base = base.slice(0, 22);
+    return base.trim();
+  }
+
+  /**
+   * Estado de cuenta "a la fecha" (Excel de BAC, antes del corte): por tarjeta, una fila con el número
+   * enmascarado ("4000-00**-****-1111"), otra con el nombre y luego fecha | descripción | colones | dólares.
+   * Los montos negativos son pagos ("PAGO RECIBIDO…") o notas de crédito. Es un estado parcial: el periodo
+   * sale del día de corte y de la última fecha; el estado de cuenta del cierre lo reemplaza al cargarlo.
+   * @param {Array<Array>} filas filas de la hoja (ver leerXlsx)
+   * @param {{diaCorte?:number}} opciones
+   */
+  function parsearEstadoCuentaXlsx(filas, opciones) {
+    var diaCorte = (opciones && opciones.diaCorte) || 0;
+    var tarjetas = [], t = null, ocurrencias = {}, hasta = '';
+    filas.forEach(function (fila) {
+      var celdas = fila.map(function (c) { return c == null ? '' : c; });
+      var textos = celdas.map(function (c) { return String(c).trim(); });
+      var tarjeta = null;
+      textos.forEach(function (s) {
+        var m = s.match(/^(\d)\d{3}[-\s]?[\d*]{2}\*{2}[-\s]?\*{4}[-\s]?(\d{4})$/);
+        if (m) tarjeta = { ultimos4: m[2], marca: m[1] === '4' ? 'VISA' : (m[1] === '5' ? 'MASTERCARD' : '') };
+      });
+      if (tarjeta) {
+        t = nuevaTarjeta(tarjeta.ultimos4);
+        t.marca = tarjeta.marca;
+        tarjetas.push(t);
+        return;
+      }
+      if (!t) return;
+      var fecha = fechaCelda(celdas[0]);
+      var desc = textos[1] || '';
+      if (!fecha || !desc) return;
+      var importe = null;
+      for (var i = 2; i < celdas.length && !importe; i++) {
+        if (textos[i] !== '') importe = montoCelda(celdas[i], i === 3 ? 'USD' : 'CRC');
+      }
+      if (!importe || !importe.monto) return;
+      if (fecha > hasta) hasta = fecha;
+      var monto = Math.abs(importe.monto);
+      if (importe.monto < 0 && /^PAGO\b/i.test(desc)) {
+        t.pagos.push({ referencia: '', fecha: fecha, descripcion: desc, monto: monto, moneda: importe.moneda });
+        t.totales.pagos[importe.moneda] = redondear(t.totales.pagos[importe.moneda] + monto);
+        return;
+      }
+      var esCredito = importe.monto < 0;
+      var seccion = /^IVA\b/i.test(desc) ? 'otros cargos' : (esCredito ? 'notas de crédito' : 'compras');
+      var base = 'ecx-' + t.tarjeta + '-' + fecha + '-' + monto.toFixed(2) + (esCredito ? 'n' : '');
+      ocurrencias[base] = (ocurrencias[base] || 0) + 1;
+      t.cargos.push({
+        id: base + (ocurrencias[base] > 1 ? '-' + ocurrencias[base] : ''),
+        referencia: '',
+        fecha: fecha,
+        descripcion: desc.replace(/\\/g, ' ').replace(/\s+/g, ' ').trim(),
+        comercio: comercioXlsx(desc),
+        moneda: importe.moneda,
+        monto: monto,
+        esCredito: esCredito,
+        seccion: seccion,
+        tarjeta: t.tarjeta
+      });
+      var tot = seccion === 'otros cargos' ? t.totales.otrosCargos : t.totales.compras;
+      tot[importe.moneda] = redondear(tot[importe.moneda] + (esCredito ? -monto : monto));
+    });
+
+    var clave = hasta ? Res.periodoDe(hasta, diaCorte) : '';
+    var periodo = clave ? Res.rangoPeriodo(clave, diaCorte) : { inicio: '', fin: '' };
+    var mesEstado = clave ? MESES_EC[+clave.slice(5, 7) - 1] + '-' + clave.slice(0, 4) : '';
+    tarjetas.forEach(function (x) { x.fechaCorte = periodo.fin; x.mesEstado = mesEstado; x.periodo = periodo; });
+    return {
+      parcial: true,
+      hasta: hasta,
+      clave: clave,
+      fechaCorte: periodo.fin,
+      mesEstado: mesEstado,
+      periodo: periodo,
+      tarjetas: tarjetas.filter(function (x) { return x.cargos.length || x.pagos.length; })
+    };
+  }
+
   // ------------------------------------------------------------ Conciliación
 
   function diasEntre(a, b) {
     return Math.abs(Date.parse(String(a).slice(0, 10)) - Date.parse(String(b).slice(0, 10))) / 86400000;
+  }
+
+  function restarDias(fecha, n) {
+    return new Date(Date.parse(String(fecha).slice(0, 10) + 'T12:00:00Z') - n * 86400000).toISOString().slice(0, 10);
   }
 
   function ultimos4(tarjeta) {
@@ -290,6 +403,10 @@
       var f = String(m.fecha).slice(0, 10);
       return f >= periodo.inicio && f <= periodo.fin;
     }).map(function (m) {
+      // En un estado "a la fecha", lo posterior a la última fecha (o casi) aún no lo registra el banco
+      if (estado.parcial) {
+        return { movimiento: m, proximoEstado: false, pendiente: String(m.fecha).slice(0, 10) >= restarDias(estado.hasta, 2) };
+      }
       return { movimiento: m, proximoEstado: diasEntre(m.fecha, periodo.fin) < tol };
     });
 
@@ -327,7 +444,7 @@
   }
 
   /** Convierte cargos del estado en movimientos para el presupuesto. */
-  function movimientosDesdeCargos(cargos, reglasUsuario) {
+  function movimientosDesdeCargos(cargos, reglasUsuario, parcial) {
     return cargos.map(function (c) {
       var mov = {
         id: c.id,
@@ -339,8 +456,9 @@
         moneda: c.moneda,
         tarjeta: 'Tarjeta ' + c.tarjeta,
         referencia: c.referencia,
-        fuente: 'Estado de cuenta',
-        nota: 'Agregado desde el estado de cuenta (' + c.seccion + ')'
+        // Lo agregado desde un estado "a la fecha" se vuelve a comparar con el estado del cierre
+        fuente: parcial ? 'Estado de cuenta (a la fecha)' : 'Estado de cuenta',
+        nota: 'Agregado desde el estado de cuenta' + (parcial ? ' a la fecha' : '') + ' (' + c.seccion + ')'
       };
       mov.categoria = Cat.categorizar(mov, reglasUsuario);
       return mov;
@@ -377,7 +495,7 @@
     (idsAgregar || []).forEach(function (id) { elegir[id] = true; });
     var nuevos = movimientosDesdeCargos(conciliacion.soloEstado
       .filter(function (x) { return elegir[x.cargo.id] && !porId[x.cargo.id]; })
-      .map(function (x) { return x.cargo; }), reglasUsuario);
+      .map(function (x) { return x.cargo; }), reglasUsuario, estado.parcial);
     nuevos.forEach(function (m) { m.periodo = clave; copia.push(m); });
     return { movimientos: copia, agregados: nuevos.length, asignados: asignados, movidos: movidos };
   }
@@ -386,6 +504,7 @@
     aplicarConciliacion: aplicarConciliacion,
     agruparFilas: agruparFilas,
     parsearEstadoCuenta: parsearEstadoCuenta,
+    parsearEstadoCuentaXlsx: parsearEstadoCuentaXlsx,
     conciliar: conciliar,
     movimientosDesdeCargos: movimientosDesdeCargos,
     fechaEC: fechaEC,

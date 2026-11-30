@@ -777,27 +777,16 @@
         guardar(); render();
         var conc = P.conciliarBanco(eb, estado.movimientos, opcionesBanco());
         $('#ec-estado').textContent = '✅ ' + eb.nombre + ' leída: ' + eb.lineas.length + ' movimientos' +
-          (conc.resumen.cuadra ? ', cuadra con los totales del banco.' : '. ⚠️ No cuadra con los totales del banco: revise.');
+          (conc.resumen.cuadra ? ', cuadra con los totales del banco.' : '. ⚠️ No cuadra con los totales del banco: revise.') +
+          (eb.parcial ? ' Es un reporte parcial: al cargar el estado de cuenta del cierre del mes, este se reemplaza.' : '');
         var sec = $('#eb-resultado');
         if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: 'smooth' });
         return;
       }
-      ec.importado = new Date().toISOString();
-      guardarEstadoCuenta(ec);
-      ecActual = ec.clave;
       pdfPendiente = null;
       $('#ec-clave-envoltura').hidden = true;
       $('#ec-clave').value = '';
-
-      var dia = +ec.fechaCorte.slice(8, 10);
-      var msj = '✅ Estado ' + ec.mesEstado + ' leído: ' + ec.tarjetas.length + ' tarjeta(s), corte ' +
-        ec.fechaCorte.split('-').reverse().join('/') + '.';
-      if (diaCorte() !== dia) {
-        estado.ajustes.diaCorte = dia;
-        msj += ' Día de corte ajustado a ' + dia + ': el mes de corte de cada movimiento va del ' + (dia + 1) + ' al ' + dia + '.';
-      }
-      guardar(); render(); renderDatos();
-      $('#ec-estado').textContent = msj;
+      registrarEstadoTarjeta(ec);
     }).catch(function (err) {
       if (err && err.name === 'PasswordException') {
         pdfPendiente = archivo;
@@ -808,6 +797,42 @@
       }
       $('#ec-estado').textContent = '❌ ' + (err && err.message || err);
     });
+  }
+
+  /** Excel "a la fecha" de la tarjeta (movimientos del periodo en curso, antes del corte). */
+  function procesarXlsx(archivo) {
+    $('#ec-estado').textContent = 'Leyendo el Excel…';
+    archivo.arrayBuffer().then(P.leerXlsx).then(function (filas) {
+      var ec = P.parsearEstadoCuentaXlsx(filas, { diaCorte: diaCorte() });
+      if (!ec.tarjetas.length || !ec.clave) {
+        throw new Error('No se reconoció un estado de cuenta de tarjeta de BAC en este Excel.');
+      }
+      registrarEstadoTarjeta(ec);
+    }).catch(function (err) {
+      $('#ec-estado').textContent = '❌ ' + (err && err.message || err);
+    });
+  }
+
+  function registrarEstadoTarjeta(ec) {
+    ec.importado = new Date().toISOString();
+    guardarEstadoCuenta(ec);
+    ecActual = ec.clave;
+    if (ec.parcial) {
+      guardar(); render();
+      $('#ec-estado').textContent = '✅ Estado ' + ec.mesEstado + ' a la fecha (movimientos hasta el ' + fechaCorta(ec.hasta) + ') leído: ' +
+        ec.tarjetas.map(function (t) { return t.cargos.length + ' cargos de la tarjeta ' + t.tarjeta; }).join(', ') +
+        '. Al cargar el estado del cierre, este se reemplaza.';
+      return;
+    }
+    var dia = +ec.fechaCorte.slice(8, 10);
+    var msj = '✅ Estado ' + ec.mesEstado + ' leído: ' + ec.tarjetas.length + ' tarjeta(s), corte ' +
+      ec.fechaCorte.split('-').reverse().join('/') + '.';
+    if (diaCorte() !== dia) {
+      estado.ajustes.diaCorte = dia;
+      msj += ' Día de corte ajustado a ' + dia + ': el mes de corte de cada movimiento va del ' + (dia + 1) + ' al ' + dia + '.';
+    }
+    guardar(); render(); renderDatos();
+    $('#ec-estado').textContent = msj;
   }
 
   function fmtMoneda(n, moneda) { return moneda === 'USD' ? fmtUSD.format(n || 0) : crc(n); }
@@ -824,7 +849,8 @@
     if (!ecActual || !lista.some(function (x) { return x.clave === ecActual; })) ecActual = lista[0].clave;
     $('#ec-selector').innerHTML = lista.map(function (x) {
       return '<option value="' + x.clave + '"' + (x.clave === ecActual ? ' selected' : '') + '>' +
-        esc(x.mesEstado) + ' · ' + esc(P.etiquetaPeriodo(x.clave, +x.fechaCorte.slice(8, 10))) + '</option>';
+        esc(x.mesEstado) + ' · ' + esc(P.etiquetaPeriodo(x.clave, +x.fechaCorte.slice(8, 10))) +
+        (x.parcial ? ' · a la fecha' : '') + '</option>';
     }).join('');
 
     var ec = lista.filter(function (x) { return x.clave === ecActual; })[0];
@@ -849,13 +875,15 @@
     var html = '';
 
     // Tarjetas
-    html += '<div class="tarjeta"><h2>' + esc(ec.mesEstado) + ' <small>periodo ' +
+    html += '<div class="tarjeta"><h2>' + esc(ec.mesEstado) + (ec.parcial ? ' a la fecha' : '') + ' <small>periodo ' +
       esc(P.etiquetaPeriodo(ec.clave, +ec.fechaCorte.slice(8, 10))) + '</small></h2>' +
+      (ec.parcial ? '<p class="ayuda">📅 Estado parcial con los movimientos registrados hasta el ' + fechaCorta(ec.hasta) +
+        '. Todavía no hay pago de contado; al cargar el estado del cierre (PDF), este se reemplaza.</p>' : '') +
       '<div class="tabla-envoltura"><table class="tabla"><thead><tr><th>Tarjeta</th><th class="num">Compras</th>' +
       '<th class="num">Otros cargos</th><th class="num">Pago de contado</th><th>Fecha límite</th></tr></thead><tbody>' +
       ec.tarjetas.map(function (t) {
         return '<tr><td>' + esc(t.marca) + ' ' + esc(t.tarjeta) + '</td><td class="num">' + fmtDoble(t.totales.compras) +
-          '</td><td class="num">' + fmtDoble(t.totales.otrosCargos) + '</td><td class="num"><b>' + fmtDoble(t.pagoContado) +
+          '</td><td class="num">' + fmtDoble(t.totales.otrosCargos) + '</td><td class="num"><b>' + (ec.parcial ? '—' : fmtDoble(t.pagoContado)) +
           '</b></td><td>' + (t.fechaLimitePago ? fechaCorta(t.fechaLimitePago) : '—') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     var intereses = ec.tarjetas.filter(function (t) { return t.totales.interesesPeriodo.CRC || t.totales.interesesPeriodo.USD; });
@@ -915,7 +943,8 @@
           var m = x.movimiento;
           return '<tr><td>' + fechaCorta(m.fecha) + '</td><td class="desc">' + esc(m.comercio || m.descripcion) +
             '<small>' + esc(m.tarjeta || '') + '</small></td><td class="num">' + montoOriginal(m) + '</td><td>' +
-            (x.proximoEstado ? '⏭️ Compra cerca del corte: saldrá en el próximo estado' :
+            (x.pendiente ? '⏳ Reciente: el banco aún no la registra' :
+              x.proximoEstado ? '⏭️ Compra cerca del corte: saldrá en el próximo estado' :
               '🔎 Revise: ¿se anuló, fue con otra tarjeta o es un cobro duplicado?') + '</td></tr>';
         }).join('') + '</tbody></table></div></div>';
     }
@@ -949,7 +978,8 @@
 
   $('#ec-archivo').addEventListener('change', function (e) {
     var archivo = e.target.files[0];
-    if (archivo) procesarPdf(archivo, '');
+    if (archivo && /\.xlsx$/i.test(archivo.name)) procesarXlsx(archivo);
+    else if (archivo) procesarPdf(archivo, '');
     e.target.value = '';
   });
   $('#ec-clave').addEventListener('keydown', function (e) {
@@ -1009,7 +1039,8 @@
         return '<option value="' + esc(ebClave(x)) + '"' + (ebClave(x) === ebActual ? ' selected' : '') + '>' + esc(x.nombre) + '</option>';
       }).join('') + '</select></label>';
     }
-    html += '<h2 class="mt">' + esc(eb.nombre) + ' <small>corte ' + fechaCorta(eb.fechaCorte) + '/' + eb.fechaCorte.slice(0, 4) + '</small></h2>' +
+    html += '<h2 class="mt">' + esc(eb.nombre) + ' <small>' + (eb.parcial ? 'transacciones del mes, a la fecha' :
+      'corte ' + fechaCorta(eb.fechaCorte) + '/' + eb.fechaCorte.slice(0, 4)) + '</small></h2>' +
       '<div class="tabla-envoltura"><table class="tabla"><tbody>' +
       '<tr><td>Saldo anterior</td><td class="num">' + m$(eb.saldoAnterior) + '</td></tr>' +
       '<tr><td>+ Entradas (créditos)</td><td class="num pos">' + m$(c.resumen.creditos) + '</td></tr>' +
