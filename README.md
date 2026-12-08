@@ -16,6 +16,22 @@ App web (GitHub Pages) ──► Resumen del mes · gastos vs. presupuesto · al
 
 ## Qué hace
 
+La app se organiza en cuatro secciones:
+
+1. **Tarjetas de crédito**: cargue el estado de cuenta de cada tarjeta (PDF del cierre o Excel "a la fecha"). La app
+   verifica cargo por cargo que coincida con las compras que llegaron por correo, le muestra lo que falta y lo agrega con
+   un clic. Una tabla resume todos los estados cargados y cuántos cargos faltan en cada uno.
+2. **Débitos**: cargue el estado de cada cuenta en colones o dólares (PDF del cierre o "Transacciones del mes"). La app
+   verifica que cuadre con el banco y le asigna a cada movimiento la categoría del gasto; puede cambiarla antes de
+   aplicar (y también en los que ya estaban registrados) y la app recuerda el destinatario.
+3. **Balance**: cifras consolidadas por mes calendario: ingresos, gasto con tarjetas, gasto desde las cuentas, ahorro,
+   balance y tasa de ahorro; el detalle del mes por categoría frente al presupuesto, transferencias y saldos.
+4. **Presupuesto estimado**: presupuesto mensual por categoría.
+
+Además, **Movimientos** lista todo (con filtros y la opción de agregar efectivo o pegar un correo) y **Datos** guarda la
+conexión con la hoja de Google, el tipo de cambio y los respaldos. Si carga un archivo en la sección equivocada, la app
+lo guarda donde corresponde y cambia a esa sección.
+
 | Correo del banco | Se registra como |
 |---|---|
 | *Notificación de transacción* (tarjeta de crédito/débito) | **Gasto** (CRC o USD) |

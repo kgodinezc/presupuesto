@@ -172,3 +172,29 @@ test('detecta posibles cobros duplicados', () => {
   ]);
   assert.equal(dups.length, 1);
 });
+
+test('balance por origen: tarjetas de crédito, cuentas (débitos) y efectivo', () => {
+  const R = require('../app/js/core/resumen.js');
+  const movs = [
+    { id: '1', fecha: '2026-10-02T10:00', tipo: 'ingreso', monto: 1000000, moneda: 'CRC', categoria: 'Salario' },
+    { id: '2', fecha: '2026-10-03T10:00', tipo: 'gasto', monto: 50000, moneda: 'CRC', categoria: 'Supermercado', tarjeta: 'MASTER 2222' },
+    { id: '3', fecha: '2026-10-04T10:00', tipo: 'gasto', monto: 20, moneda: 'USD', categoria: 'Compras en línea', tarjeta: 'Tarjeta 2222' },
+    { id: '4', fecha: '2026-10-05T10:00', tipo: 'reembolso', monto: 5000, moneda: 'CRC', categoria: 'Supermercado', tarjeta: 'MASTER 2222' },
+    { id: '5', fecha: '2026-10-06T10:00', tipo: 'gasto', monto: 3750, moneda: 'CRC', categoria: 'Supermercado', descripcion: 'SINPE Móvil enviado: Huevos' },
+    { id: '6', fecha: '2026-10-07T10:00', tipo: 'gasto', monto: 8000, moneda: 'CRC', categoria: 'Restaurantes y comidas', tarjeta: 'DEBITO 7777' },
+    { id: '7', fecha: '2026-10-08T10:00', tipo: 'gasto', monto: 2000, moneda: 'CRC', categoria: 'Otros', manual: true },
+    { id: '8', fecha: '2026-10-09T10:00', tipo: 'gasto', monto: 100000, moneda: 'CRC', categoria: 'Ahorro e inversión' },
+    { id: '9', fecha: '2026-10-10T10:00', tipo: 'transferencia', monto: 40000, moneda: 'CRC', categoria: 'Pago de tarjeta' },
+    { id: '10', fecha: '2026-11-01T10:00', tipo: 'gasto', monto: 1000, moneda: 'CRC', categoria: 'Otros', tarjeta: 'MASTER 2222' }
+  ];
+  const r = R.resumenMes(movs, '2026-10', { tipoCambio: 500, tarjetasCredito: ['2222'] });
+  assert.equal(r.gastosTarjeta, 50000 + 10000 - 5000);
+  assert.equal(r.gastosDebito, 3750 + 8000, 'la tarjeta 7777 no es de crédito: sale de la cuenta');
+  assert.equal(r.gastosOtros, 2000);
+  assert.equal(r.gastos, r.gastosTarjeta + r.gastosDebito + r.gastosOtros, 'el ahorro y los pagos de tarjeta no son gasto');
+  // Sin estados de tarjeta cargados, toda tarjeta cuenta como de crédito
+  assert.equal(R.resumenMes(movs, '2026-10', { tipoCambio: 500 }).gastosTarjeta, 55000 + 8000);
+  const serie = R.serieMensual(movs, { tipoCambio: 500, tarjetasCredito: ['2222'] });
+  assert.deepEqual(serie.map((s) => [s.mes, s.gastosTarjeta, s.gastosDebito]), [['2026-10', 55000, 11750], ['2026-11', 1000, 0]]);
+  assert.equal(serie[0].balance, 1000000 - r.gastos - 100000);
+});

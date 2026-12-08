@@ -529,8 +529,22 @@
   /**
    * @param {Array} movs
    * @param {string} mes clave del periodo 'YYYY-MM'
-   * @param {{tipoCambio:number, presupuestos:Object, diaCorte:number}} opciones
+   * @param {{tipoCambio:number, presupuestos:Object, diaCorte:number, tarjetasCredito:string[]}} opciones
    */
+  function ultimos4(t) { var m = String(t || '').match(/(\d{4})\s*$/); return m ? m[1] : ''; }
+
+  /**
+   * De dónde salió un gasto: 'tarjeta' (tarjeta de crédito), 'debito' (cuentas: SINPE, transferencias,
+   * pagos de servicios, tarjeta de débito) u 'otros' (efectivo y movimientos manuales).
+   * @param {string[]=} tarjetasCredito últimos 4 dígitos de las tarjetas de crédito; sin lista, toda tarjeta cuenta como de crédito
+   */
+  function origenGasto(m, tarjetasCredito) {
+    if (m.manual) return 'otros';
+    var t4 = ultimos4(m.tarjeta);
+    if (t4 && (!tarjetasCredito || !tarjetasCredito.length || tarjetasCredito.indexOf(t4) >= 0)) return 'tarjeta';
+    return 'debito';
+  }
+
   /** SINPE o transferencia enviada (de un correo o del estado bancario), no una compra con tarjeta. */
   function esEnvio(m) {
     return !m.tarjeta && (m.fuente === 'BAC SINPE' || /^(SINPE|Transferencia enviada)/i.test(m.descripcion || ''));
@@ -544,6 +558,7 @@
     var delMes = movs.filter(function (m) { return periodoMovimiento(m, diaCorte) === mes && !m.excluir; });
 
     var ingresos = 0, gastos = 0, ahorro = 0, transferencias = 0, enviadosGasto = 0;
+    var porOrigen = { tarjeta: 0, debito: 0, otros: 0 };
     var porCat = {}, porIngreso = {}, porTransf = {};
 
     delMes.forEach(function (m) {
@@ -562,6 +577,7 @@
           ahorro += signo * crc;
         } else {
           gastos += signo * crc;
+          porOrigen[origenGasto(m, opciones.tarjetasCredito)] += signo * crc;
         }
         porCat[cat] = porCat[cat] || { categoria: cat, total: 0, cantidad: 0 };
         porCat[cat].total += signo * crc;
@@ -597,6 +613,9 @@
       ahorro: redondear(ahorro),
       transferencias: redondear(transferencias),
       enviadosGasto: redondear(enviadosGasto),
+      gastosTarjeta: redondear(porOrigen.tarjeta),
+      gastosDebito: redondear(porOrigen.debito),
+      gastosOtros: redondear(porOrigen.otros),
       balance: redondear(balance),
       tasaAhorro: ingresos > 0 ? (ingresos - gastos) / ingresos : null,
       presupuestoTotal: Object.keys(presupuestos).reduce(function (s, k) {
@@ -657,7 +676,9 @@
   function serieMensual(movs, opciones) {
     return mesesDisponibles(movs, (opciones || {}).diaCorte).reverse().map(function (mes) {
       var r = resumenMes(movs, mes, opciones);
-      return { mes: mes, ingresos: r.ingresos, gastos: r.gastos, ahorro: r.ahorro, balance: r.balance };
+      return { mes: mes, ingresos: r.ingresos, gastos: r.gastos, ahorro: r.ahorro, balance: r.balance,
+        gastosTarjeta: r.gastosTarjeta, gastosDebito: r.gastosDebito, gastosOtros: r.gastosOtros,
+        transferencias: r.transferencias, tasaAhorro: r.tasaAhorro };
     });
   }
 
@@ -671,6 +692,7 @@
     nombreMesCorte: nombreMesCorte,
     resumenMes: resumenMes,
     esEnvio: esEnvio,
+    origenGasto: origenGasto,
     posiblesDuplicados: posiblesDuplicados,
     serieMensual: serieMensual
   };
