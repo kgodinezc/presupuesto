@@ -159,3 +159,12 @@ button.peligro { color: var(--gasto); }
 .formulario-linea { display: block; font-size: 14px; color: var(--suave); }
 .formulario-linea select { margin-top: 4px; color: var(--texto); }
 .tabla td small.ayuda { display: inline; }
+
+.tabla.seleccionable tbody tr { cursor: pointer; }
+.tabla.seleccionable tbody tr:hover td { background: var(--fondo); }
+.tabla tr.actual td { background: var(--fondo); font-weight: 600; }
+.tabla td small.ayuda { display: block; font-weight: 400; }
+details.agregar > summary { cursor: pointer; font-weight: 600; }
+details.agregar[open] > summary { margin-bottom: 12px; }
+details.agregar .rejilla > .tarjeta { border: 0; padding: 0; }
+@media (min-width: 860px) { .kpis { grid-template-columns: repeat(4, 1fr); } }

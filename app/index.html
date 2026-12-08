@@ -18,17 +18,17 @@
   </header>
 
   <nav class="pestanas" role="tablist">
-    <button role="tab" data-tab="resumen" aria-selected="true">Resumen</button>
+    <button role="tab" data-tab="tarjetas">1. Tarjetas de crédito</button>
+    <button role="tab" data-tab="debitos">2. Débitos</button>
+    <button role="tab" data-tab="balance" aria-selected="true">3. Balance</button>
+    <button role="tab" data-tab="presupuesto">4. Presupuesto estimado</button>
     <button role="tab" data-tab="movimientos">Movimientos</button>
-    <button role="tab" data-tab="estado">Estados de cuenta</button>
-    <button role="tab" data-tab="agregar">Agregar</button>
-    <button role="tab" data-tab="presupuesto">Presupuesto</button>
     <button role="tab" data-tab="datos">Datos</button>
   </nav>
 
   <main>
-    <!-- RESUMEN -->
-    <section id="tab-resumen" class="tab activa">
+    <!-- 3. BALANCE -->
+    <section id="tab-balance" class="tab activa">
       <div id="vacio" class="tarjeta aviso" hidden>
         <h2>Bienvenido 👋</h2>
         <p>Todavía no hay movimientos. Vaya a <b>Datos</b> para sincronizar con su hoja de Google
@@ -36,6 +36,10 @@
       </div>
       <div class="kpis" id="kpis"></div>
       <div id="alertas"></div>
+      <div class="tarjeta">
+        <h2>Balance por mes <small>tarjetas de crédito + débitos, en colones</small></h2>
+        <div id="meses"></div>
+      </div>
       <div class="rejilla">
         <div class="tarjeta">
           <h2>Gastos por categoría <small>vs. presupuesto</small></h2>
@@ -75,34 +79,8 @@
         </div>
         <p id="total-filtro" class="ayuda"></p>
       </div>
-    </section>
-
-    <!-- ESTADO DE CUENTA -->
-    <section id="tab-estado" class="tab">
-      <div class="tarjeta formulario">
-        <h2>Estados de cuenta</h2>
-        <p class="ayuda">Cargue el PDF de BAC de la <b>tarjeta de crédito</b> (al cierre de cada periodo) o de la
-          <b>cuenta bancaria en colones o dólares</b> (al cierre de cada mes). Antes del cierre también sirven el Excel
-          "a la fecha" de la tarjeta y el PDF "Transacciones del mes" de la cuenta; el estado del cierre los reemplaza.
-          Se lee aquí mismo, en su navegador
-          (no se sube a ningún servidor), y se compara línea por línea con sus movimientos.</p>
-        <label>Archivo del estado de cuenta: PDF (tarjeta o cuenta) o Excel "a la fecha" de la tarjeta
-          <input id="ec-archivo" type="file" accept="application/pdf,.pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
-        </label>
-        <label id="ec-clave-envoltura" hidden>El PDF tiene contraseña
-          <input id="ec-clave" type="password" autocomplete="off" placeholder="Contraseña del PDF">
-        </label>
-        <p id="ec-estado" class="ayuda"></p>
-        <label id="ec-selector-envoltura" hidden>Estados de tarjeta cargados
-          <select id="ec-selector"></select>
-        </label>
-      </div>
-      <div id="ec-resultado"></div>
-      <div id="eb-resultado"></div>
-    </section>
-
-    <!-- AGREGAR -->
-    <section id="tab-agregar" class="tab">
+      <details class="tarjeta agregar">
+        <summary>➕ Agregar un movimiento (efectivo, ingresos sin correo) o pegar un correo</summary>
       <div class="rejilla">
         <form id="form-manual" class="tarjeta formulario">
           <h2>Movimiento manual</h2>
@@ -134,12 +112,50 @@
           <div id="correo-resultado"></div>
         </div>
       </div>
+      </details>
     </section>
 
-    <!-- PRESUPUESTO -->
+    <!-- 1. TARJETAS DE CRÉDITO -->
+    <section id="tab-tarjetas" class="tab">
+      <div class="tarjeta formulario">
+        <h2>1. Tarjetas de crédito</h2>
+        <p class="ayuda">Cargue el estado de cuenta de cada tarjeta: el PDF de BAC al cierre del periodo o, antes del corte,
+          el Excel "a la fecha". La app verifica cargo por cargo que coincida con las compras que llegaron por correo y le
+          muestra lo que falta. El archivo se lee aquí mismo, en su navegador (no se sube a ningún servidor).</p>
+        <label>Estado de cuenta de la tarjeta (PDF o Excel)
+          <input id="ec-archivo" type="file" accept="application/pdf,.pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+        </label>
+        <label id="ec-clave-envoltura" hidden>El PDF tiene contraseña
+          <input id="ec-clave" type="password" autocomplete="off" placeholder="Contraseña del PDF">
+        </label>
+        <p id="ec-estado" class="ayuda"></p>
+      </div>
+      <div id="ec-panorama"></div>
+      <div id="ec-resultado"></div>
+    </section>
+
+    <!-- 2. DÉBITOS -->
+    <section id="tab-debitos" class="tab">
+      <div class="tarjeta formulario">
+        <h2>2. Débitos (cuentas en colones y dólares)</h2>
+        <p class="ayuda">Cargue el estado de cuenta de cada cuenta: el PDF del cierre del mes o, antes, el PDF
+          "Transacciones del mes". La app verifica que cuadre con el banco y le asigna a cada movimiento la categoría del
+          gasto (SINPE, transferencias, servicios…); usted la puede cambiar antes de aplicar y la app recuerda el destinatario.</p>
+        <label>Estado de cuenta de la cuenta (PDF)
+          <input id="eb-archivo" type="file" accept="application/pdf,.pdf">
+        </label>
+        <label id="eb-clave-envoltura" hidden>El PDF tiene contraseña
+          <input id="eb-clave" type="password" autocomplete="off" placeholder="Contraseña del PDF">
+        </label>
+        <p id="eb-estado" class="ayuda"></p>
+      </div>
+      <div id="eb-resultado"></div>
+    </section>
+
+    <!-- 4. PRESUPUESTO ESTIMADO -->
     <section id="tab-presupuesto" class="tab">
       <form id="form-presupuesto" class="tarjeta formulario">
-        <h2>Presupuesto mensual por categoría (₡)</h2>
+        <h2>4. Presupuesto estimado <small>mensual por categoría (₡)</small></h2>
         <div id="lista-presupuesto" class="lista-presupuesto"></div>
         <p class="ayuda" id="total-presupuesto"></p>
         <button class="primario">Guardar presupuesto</button>
