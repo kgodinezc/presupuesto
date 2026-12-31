@@ -386,7 +386,7 @@
 
   // ------------------------------------------------------------ Saldo actual de las tarjetas
 
-  /** ¿La descripción del pago ("Pago tarjeta ****9037" o recortada "****903") es de esta tarjeta? */
+  /** ¿La descripción del pago ("Pago tarjeta ****1111" o recortada "****111") es de esta tarjeta? */
   function pagoDeTarjeta(descripcion, ultimos4Tarjeta) {
     var m = String(descripcion || '').match(/(\d{3,4})\D*$/);
     if (!m) return false;
