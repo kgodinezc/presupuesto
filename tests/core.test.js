@@ -198,3 +198,21 @@ test('balance por origen: tarjetas de crédito, cuentas (débitos) y efectivo', 
   assert.deepEqual(serie.map((s) => [s.mes, s.gastosTarjeta, s.gastosDebito]), [['2026-10', 55000, 11750], ['2026-11', 1000, 0]]);
   assert.equal(serie[0].balance, 1000000 - r.gastos - 100000);
 });
+
+test('categoría habitual: un cambio puntual no reemplaza la de siempre', () => {
+  const C = require('../app/js/core/categorias.js');
+  const mxm = (id, categoria) => ({ id, tipo: 'gasto', comercio: 'MXM SANTA ANA OCN00PV', categoria });
+  const movs = [mxm('1', 'Supermercado'), mxm('2', 'Supermercado'), mxm('3', 'Supermercado')];
+  const nuevo = { tipo: 'gasto', comercio: 'MXM SANTA ANA OCN00PV' };
+  assert.equal(C.categoriaHabitual(movs, nuevo), 'Supermercado');
+  // Una compra de ropa en el súper: la habitual sigue siendo Supermercado
+  movs.push(mxm('4', 'Ropa y cuidado personal'));
+  assert.equal(C.categoriaHabitual(movs, nuevo), 'Supermercado');
+  // Con un solo movimiento cambiado, empata con la automática y gana esta
+  assert.equal(C.categoriaHabitual([mxm('5', 'Hogar')], nuevo), 'Supermercado');
+  // Si la mayoría usa otra, esa pasa a ser la habitual
+  assert.equal(C.categoriaHabitual([mxm('6', 'Hogar'), mxm('7', 'Hogar'), mxm('8', 'Hogar'), mxm('9', 'Supermercado')], nuevo), 'Hogar');
+  // Ingresos y gastos se cuentan aparte; un comercio genérico no tiene habitual
+  assert.equal(C.categoriaHabitual([{ tipo: 'ingreso', comercio: 'MXM SANTA ANA OCN00PV', categoria: 'Otros ingresos' }], nuevo), 'Supermercado');
+  assert.equal(C.categoriaHabitual(movs, { tipo: 'gasto', comercio: '' }), '');
+});
