@@ -1055,6 +1055,158 @@
     };
   }
 
+  // ------------------------------------------------------------ "Banca en Línea" (PDF impreso, antes del corte)
+
+  var MESES_LARGOS = { ENERO: 1, FEBRERO: 2, MARZO: 3, ABRIL: 4, MAYO: 5, JUNIO: 6, JULIO: 7, AGOSTO: 8,
+    SETIEMBRE: 9, SEPTIEMBRE: 9, OCTUBRE: 10, NOVIEMBRE: 11, DICIEMBRE: 12 };
+
+  /**
+   * Página "Tarjeta de crédito" de Banca en Línea impresa en PDF: número de tarjeta, saldo en colones y en
+   * dólares a la fecha de la consulta, fecha de pago de contado y los movimientos procesados después del
+   * último corte (fecha | concepto | monto CRC o USD). Se interpreta como el Excel "a la fecha" y además
+   * guarda el saldo de la tarjeta, que sirve de base para el saldo actual.
+   * @param {string[]} filas filas de texto ("celda | celda"), ver agruparFilas
+   * @param {{diaCorte?:number}} opciones
+   */
+  function parsearEstadoCuentaLinea(filas, opciones) {
+    if (!filas.some(function (f) { return /movimientos recientes/i.test(f); }) ||
+        !filas.some(function (f) { return /^Fecha\s*\|\s*Concepto\s*\|\s*Monto colones/i.test(f); })) {
+      return { parcial: true, tarjetas: [], clave: '' };
+    }
+    var pseudo = [], vistas = {}, saldo = { CRC: 0, USD: 0 }, consulta = '', hora = '', limite = '', ultimos = '';
+    filas.forEach(function (f) {
+      var celdas = String(f).split(/\s*\|\s*/), m;
+      if ((m = f.match(/N[uú]mero de tarjeta:\s*\|\s*([\d*-]+)/i))) {
+        ultimos = m[1].slice(-4);
+        if (!vistas[ultimos]) { vistas[ultimos] = true; pseudo.push(['', m[1]]); }
+        return;
+      }
+      if ((m = f.match(/Saldo en colones:\s*\|\s*(-?[\d,.]+)/i))) { saldo.CRC = parseFloat(m[1].replace(/,/g, '')); return; }
+      if ((m = f.match(/Saldo en d\S*lares:\s*\|\s*(-?[\d,.]+)/i))) { saldo.USD = parseFloat(m[1].replace(/,/g, '')); return; }
+      if ((m = f.match(/^Fecha\s*:\s*\|\s*(\d{1,2}\/\d{1,2}\/\d{4})/i))) { consulta = fechaCelda(m[1]); return; }
+      if (!hora && (m = f.match(/^\d{1,2}\/\d{1,2}\/\d{2},\s*(\d{1,2}):(\d{2})\s*([AP])M/i))) {
+        var h = +m[1] % 12 + (m[3].toUpperCase() === 'P' ? 12 : 0);
+        hora = pad(h) + ':' + m[2];
+        return;
+      }
+      if ((m = f.match(/Fecha de pago de contado.*?(\d{1,2})\s+([a-záéíóú]+)\s*$/i))) { limite = m[1] + ' ' + m[2]; return; }
+      // Movimiento: fecha | concepto… | monto CRC/USD
+      var ultima = celdas[celdas.length - 1] || '';
+      var mm = ultima.match(/^(-?[\d,]*\.?\d+)\s*(CRC|USD)$/i);
+      if (celdas.length >= 3 && /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(celdas[0]) && mm) {
+        var usd = mm[2].toUpperCase() === 'USD';
+        pseudo.push([celdas[0], celdas.slice(1, -1).join(' '), usd ? '' : ultima, usd ? ultima : '']);
+      }
+    });
+    var ec = parsearEstadoCuentaXlsx(pseudo, opciones);
+    ec.formato = 'banca';
+    ec.consulta = consulta;
+    var fechaLimite = '';
+    if (limite && consulta) {
+      var p = limite.split(' '), mes = MESES_LARGOS[Cat.normalizarTexto(p[1])];
+      if (mes) {
+        var anio = +consulta.slice(0, 4) + (mes < +consulta.slice(5, 7) ? 1 : 0);
+        fechaLimite = anio + '-' + pad(mes) + '-' + pad(+p[0]);
+      }
+    }
+    ec.tarjetas.forEach(function (t) {
+      if (t.tarjeta !== ultimos) return;
+      t.saldoActual = { CRC: saldo.CRC, USD: saldo.USD, fecha: consulta ? consulta + 'T' + (hora || '23:59') : '' };
+      t.fechaLimitePago = fechaLimite;
+    });
+    return ec;
+  }
+
+  // ------------------------------------------------------------ Saldo actual de las tarjetas
+
+  /** ¿La descripción del pago ("Pago tarjeta ****1111" o recortada "****111") es de esta tarjeta? */
+  function pagoDeTarjeta(descripcion, ultimos4Tarjeta) {
+    var m = String(descripcion || '').match(/(\d{3,4})\D*$/);
+    if (!m) return false;
+    return m[1].length === 4 ? m[1] === ultimos4Tarjeta : ultimos4Tarjeta.indexOf(m[1]) === 0;
+  }
+
+  /**
+   * Saldo de cada tarjeta para cancelarla hoy, en colones y en dólares:
+   *   saldo base (el de Banca en Línea a la fecha de la consulta, o el pago de contado del último estado del cierre)
+   *   + compras registradas en la app (correos) que el banco no había incluido en ese saldo
+   *   − pagos a la tarjeta registrados después (estado bancario o estado "a la fecha").
+   * @param {Array} estados estados de cuenta de tarjeta cargados
+   * @param {Array} movimientos
+   * @param {{diaCorte?:number}} opciones
+   */
+  function saldosTarjetas(estados, movimientos, opciones) {
+    var diaCorte = (opciones && opciones.diaCorte) || 0;
+    var bases = {};
+    estados.forEach(function (ec) {
+      ec.tarjetas.forEach(function (t) {
+        var b = null;
+        if (t.saldoActual && t.saldoActual.fecha) {
+          b = { tipo: 'banca', fecha: t.saldoActual.fecha, CRC: t.saldoActual.CRC, USD: t.saldoActual.USD };
+        } else if (!ec.parcial && ec.fechaCorte) {
+          b = { tipo: 'cierre', fecha: ec.fechaCorte + 'T23:59', CRC: t.pagoContado.CRC, USD: t.pagoContado.USD };
+        }
+        if (!b) return;
+        b.ec = ec; b.t = t;
+        if (!bases[t.tarjeta] || b.fecha > bases[t.tarjeta].fecha) bases[t.tarjeta] = b;
+      });
+    });
+
+    return Object.keys(bases).sort().map(function (k) {
+      var b = bases[k];
+      // Compras de la app que el saldo base todavía no incluye
+      var pendientes;
+      if (b.tipo === 'banca') {
+        pendientes = conciliar(b.ec, movimientos).soloApp.map(function (x) { return x.movimiento; })
+          .filter(function (m) { return ultimos4(m.tarjeta) === k; });
+      } else {
+        pendientes = movimientos.filter(function (m) {
+          return ultimos4(m.tarjeta) === k && (m.tipo === 'gasto' || m.tipo === 'reembolso') &&
+            Res.periodoMovimiento(m, diaCorte) > b.ec.clave;
+        });
+      }
+      pendientes = pendientes.filter(function (m) { return !m.excluir; });
+      var compras = { CRC: 0, USD: 0, cantidad: pendientes.length };
+      pendientes.forEach(function (m) {
+        var mon = m.moneda === 'USD' ? 'USD' : 'CRC';
+        compras[mon] += (m.tipo === 'reembolso' ? -1 : 1) * m.monto;
+      });
+
+      // Pagos después del saldo base: del estado bancario y, con base en el cierre, de los estados "a la fecha"
+      var lista = movimientos.filter(function (m) {
+        return m.tipo === 'transferencia' && m.categoria === 'Pago de tarjeta' && !m.excluir &&
+          pagoDeTarjeta(m.descripcion, k) && String(m.fecha) > b.fecha;
+      }).map(function (m) { return { fecha: String(m.fecha).slice(0, 10), monto: m.monto, moneda: m.moneda === 'USD' ? 'USD' : 'CRC' }; });
+      if (b.tipo === 'cierre') {
+        estados.forEach(function (ec) {
+          if (!ec.parcial) return;
+          ec.tarjetas.forEach(function (t) {
+            if (t.tarjeta !== k) return;
+            t.pagos.forEach(function (p) {
+              if (p.fecha + 'T23:59' <= b.fecha) return;
+              var repetido = lista.some(function (q) {
+                return q.moneda === p.moneda && Math.abs(q.monto - p.monto) < 0.01 && diasEntre(q.fecha, p.fecha) <= 3;
+              });
+              if (!repetido) lista.push({ fecha: p.fecha, monto: p.monto, moneda: p.moneda });
+            });
+          });
+        });
+      }
+      var pagos = { CRC: 0, USD: 0, cantidad: lista.length };
+      lista.forEach(function (p) { pagos[p.moneda] += p.monto; });
+
+      return {
+        tarjeta: k,
+        marca: b.t.marca || '',
+        base: { tipo: b.tipo, fecha: b.fecha, CRC: b.CRC, USD: b.USD },
+        compras: { CRC: redondear(compras.CRC), USD: redondear(compras.USD), cantidad: compras.cantidad },
+        pagos: { CRC: redondear(pagos.CRC), USD: redondear(pagos.USD), cantidad: pagos.cantidad },
+        saldo: { CRC: redondear(b.CRC + compras.CRC - pagos.CRC), USD: redondear(b.USD + compras.USD - pagos.USD) },
+        fechaLimitePago: b.t.fechaLimitePago || ''
+      };
+    });
+  }
+
   // ------------------------------------------------------------ Conciliación
 
   function diasEntre(a, b) {
@@ -1238,6 +1390,8 @@
     agruparFilas: agruparFilas,
     parsearEstadoCuenta: parsearEstadoCuenta,
     parsearEstadoCuentaXlsx: parsearEstadoCuentaXlsx,
+    parsearEstadoCuentaLinea: parsearEstadoCuentaLinea,
+    saldosTarjetas: saldosTarjetas,
     conciliar: conciliar,
     movimientosDesdeCargos: movimientosDesdeCargos,
     fechaEC: fechaEC,

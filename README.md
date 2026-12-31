@@ -18,9 +18,14 @@ App web (GitHub Pages) ──► Resumen del mes · gastos vs. presupuesto · al
 
 La app se organiza en cuatro secciones:
 
-1. **Tarjetas de crédito**: cargue el estado de cuenta de cada tarjeta (PDF del cierre o Excel "a la fecha"). La app
-   verifica cargo por cargo que coincida con las compras que llegaron por correo, le muestra lo que falta y lo agrega con
-   un clic. Una tabla resume todos los estados cargados y cuántos cargos faltan en cada uno.
+1. **Tarjetas de crédito**: cargue el estado de cuenta de cada tarjeta (PDF del cierre, Excel "a la fecha" o la página
+   de la tarjeta en Banca en Línea impresa en PDF). La app verifica cargo por cargo que coincida con las compras que
+   llegaron por correo, le muestra lo que falta y lo agrega con un clic. Una tabla resume todos los estados cargados y
+   cuántos cargos faltan en cada uno.
+   - **Saldo actual de cada tarjeta** (para cancelarla un día en particular), en colones y en dólares: parte del saldo
+     del banco (el de Banca en Línea a la fecha de la consulta o, si no hay, el pago de contado del último estado), suma
+     las compras que llegaron por correo y el banco aún no había incluido, y resta los pagos registrados después (estado
+     bancario o estado "a la fecha"). El Balance muestra el total.
 2. **Débitos**: cargue el estado de cada cuenta en colones o dólares (PDF del cierre o "Transacciones del mes"). La app
    verifica que cuadre con el banco y le asigna a cada movimiento la categoría del gasto; puede cambiarla antes de
    aplicar (y también en los que ya estaban registrados) y la app recuerda el destinatario.
