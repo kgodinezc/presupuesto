@@ -41,8 +41,9 @@ lo guarda donde corresponde y cambia a esa sección.
 
 - **Categorización automática** por comercio (Supermercado, Restaurantes, Salud, Transporte,
   Suscripciones, Compras en línea, Ropa, Hogar, Educación, Deporte, Paseos, Servicios,
-  Diezmos y ofrendas, Ahorro e inversión, Otros). Si corrige una categoría, la app **aprende** ese
-  comercio.
+  Diezmos y ofrendas, Ahorro e inversión, Otros). Si corrige la categoría de un movimiento, **solo
+  cambia ese**. A los movimientos nuevos de un comercio la app les pone la categoría que **más usa** en él: si casi
+  siempre Más x Menos es Supermercado, una compra puntual de otra cosa no cambia las demás ni las próximas.
 - **Resumen mensual**: ingresos, gastos, balance, tasa de ahorro, gasto por categoría vs. presupuesto.
 - **Alertas**: categorías que superan el presupuesto y **posibles cobros duplicados**
   (mismo comercio y monto en menos de 10 minutos).
@@ -76,8 +77,8 @@ lo guarda donde corresponde y cambia a esa sección.
   - **salidas**: SINPE Móvil y transferencias enviadas (gasto), pagos de servicios (Liberty, ICE, AyA…),
     traslados a ahorros (Ahorro e inversión) y pagos de tarjeta (no son gasto);
   - las que ya llegaron por correo se vinculan; las demás se agregan con un clic, eligiendo **antes** el rubro
-    del presupuesto de cada una (o "No es gasto"). La app recuerda el destinatario y aplica la misma
-    categoría a los demás envíos a ese destinatario;
+    del presupuesto de cada una (o "No es gasto"). Cada elección cambia solo esa línea; los próximos envíos a ese
+    destinatario llegan con la categoría que más usa;
   - avisa de **posibles cobros duplicados** (mismo concepto y monto en 3 días o menos).
 
   El **Resumen** muestra las transferencias del mes (recibidas, enviadas, pagos de tarjeta) y las
@@ -102,7 +103,7 @@ lo guarda donde corresponde y cambia a esa sección.
   - **Entre cuentas propias**: el dinero sigue siendo de la familia;
   - **Transferencia (no es gasto)**: cualquier otra excepción (p. ej. un préstamo que le devolverán).
 
-  La app recuerda el destinatario (p. ej. un SINPE Móvil a "Huevos" → Supermercado) para los meses siguientes.
+  La app aprende el destinatario (p. ej. un SINPE Móvil a "Huevos" → Supermercado) para los meses siguientes.
   Los SINPE que versiones anteriores dejaban como "Transferencias" pasan solos a gasto.
 - **"Ahorro e inversión"** se muestra separado del gasto de consumo; los traslados a cuentas de ahorro
   (`DTR:Ahorros…`) caen ahí.

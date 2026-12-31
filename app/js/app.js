@@ -9,6 +9,17 @@
 
   var estado = cargar();
   normalizarTipos();
+  recalcularReglas();
+
+  /**
+   * Las reglas guardadas por versiones anteriores eran la última categoría elegida (y se aplicaban a todos los
+   * movimientos del comercio). Ahora son la categoría habitual: se recalculan con los movimientos actuales.
+   */
+  function recalcularReglas() {
+    var porClave = {};
+    estado.movimientos.forEach(function (m) { var k = P.claveComercio(m.comercio); if (k && !porClave[k]) porClave[k] = m; });
+    Object.keys(estado.reglas).forEach(function (k) { if (porClave[k]) actualizarHabitual(porClave[k]); });
+  }
 
   function estadoInicial() {
     return {
@@ -132,10 +143,12 @@
       var previo = porId[m.id];
       if (!previo) {
         if (!m.categoria) m.categoria = P.categorizar(m, estado.reglas);
+        aplicarHabitual(m);
         porId[m.id] = m;
         nuevos++;
       } else if (!previo.editado) {
         porId[m.id] = Object.assign({}, previo, m, { excluir: previo.excluir || m.excluir });
+        aplicarHabitual(porId[m.id]);
       }
     });
     estado.movimientos = Object.keys(porId).map(function (k) { return porId[k]; })
@@ -164,28 +177,41 @@
     return P.tipoSegunCategoria(mov.tipo, categoria);
   }
 
+  /**
+   * Recalcula la categoría por defecto (regla) del comercio de un movimiento: la que más se usa en sus
+   * movimientos. No se aprenden nombres genéricos ("SINPE enviado" de los correos, "Sin descripción",
+   * "Cuenta 123…"), que no identifican un destinatario.
+   */
+  function actualizarHabitual(mov) {
+    var clave = P.claveComercio(mov.comercio);
+    if (esComercioGenerico(clave)) return;
+    var habitual = P.categoriaHabitual(estado.movimientos, mov);
+    var auto = P.categorizar({ tipo: mov.tipo === 'ingreso' ? 'ingreso' : 'gasto', comercio: mov.comercio, descripcion: mov.descripcion });
+    if (habitual && habitual !== auto) estado.reglas[clave] = habitual;
+    else delete estado.reglas[clave];
+  }
+
+  /** Un movimiento nuevo (o no editado) toma la categoría habitual de su comercio, si la hay. */
+  function aplicarHabitual(m) {
+    if (m.editado) return;
+    var clave = P.claveComercio(m.comercio);
+    var regla = !esComercioGenerico(clave) && estado.reglas[clave];
+    if (!regla) return;
+    var esIngreso = P.CATEGORIAS_INGRESO.indexOf(regla) >= 0;
+    if (esIngreso !== (m.tipo === 'ingreso')) return;
+    m.categoria = regla;
+    m.tipo = P.tipoSegunCategoria(m.tipo, regla);
+  }
+
   function cambiarCategoria(id, categoria, recordar) {
     var mov = estado.movimientos.find(function (m) { return m.id === id; });
     if (!mov) return;
-    var tipoNuevo = tipoParaCategoria(mov, categoria);
+    // Solo cambia este movimiento. La categoría por defecto del comercio para los movimientos nuevos es la
+    // que más se usa (ver actualizarHabitual), así que un cambio puntual no altera a los demás.
     mov.categoria = categoria;
-    mov.tipo = tipoNuevo;
+    mov.tipo = tipoParaCategoria(mov, categoria);
     mov.editado = true;
-    // No se aprenden nombres genéricos ("SINPE enviado" de los correos, "Sin descripción", "Cuenta 123…"):
-    // la regla cambiaría todos los SINPE, no solo los de ese destinatario.
-    var clave = P.claveComercio(mov.comercio);
-    if (recordar && !esComercioGenerico(clave)) {
-      estado.reglas[clave] = categoria;
-      var otros = 0;
-      estado.movimientos.forEach(function (m) {
-        if (m === mov || P.claveComercio(m.comercio) !== clave) return;
-        var salida = function (x) { return x.tipo === 'gasto' || x.tipo === 'transferencia'; };
-        if (m.tipo === mov.tipo || (!mov.tarjeta && !m.tarjeta && salida(m) && salida(mov))) {
-          m.categoria = categoria; m.tipo = mov.tipo; m.editado = true; otros++;
-        }
-      });
-      if (otros) aviso('También se actualizaron ' + otros + ' movimientos de ' + mov.comercio + '.');
-    }
+    if (recordar) actualizarHabitual(mov);
     guardar();
     render();
   }
@@ -1160,7 +1186,7 @@
       }).join('') + '</tbody></table></div>' +
       '<p class="ayuda">Los SINPE y transferencias enviados son gasto (categoría "SINPE y transferencias" si no hay una más ' +
       'precisa). Los pagos de tarjeta no lo son: el gasto son las compras de la tarjeta. En <b>Movimientos</b> puede darle ' +
-      'otra categoría a un SINPE o marcarlo como "No es gasto"; la app recordará ese destinatario.</p></div>';
+      'otra categoría a un SINPE o marcarlo como "No es gasto"; los próximos de ese destinatario llegan con la categoría que más usa.</p></div>';
 
     if (c.duplicados.length) {
       html += c.duplicados.map(function (d) {
@@ -1173,8 +1199,8 @@
     if (c.soloBanco.length) {
       html += '<div class="tarjeta"><h2>Movimientos de la cuenta que no están en su presupuesto</h2>' +
         '<p class="ayuda">No llegaron por correo. Antes de aplicar, elija el rubro del presupuesto de cada uno (p. ej. un SINPE ' +
-        'por huevos → Supermercado) o márquelo en "No es gasto" si es a una cuenta suya. La app recuerda el destinatario para los ' +
-        'próximos meses y aplica la misma categoría a los demás envíos a ese destinatario en esta lista.</p>' +
+        'por huevos → Supermercado) o márquelo en "No es gasto" si es a una cuenta suya. Cada elección cambia solo esa línea; ' +
+        'en los próximos meses, ese destinatario llega con la categoría que más usa.</p>' +
         '<div class="tabla-envoltura"><table class="tabla"><thead><tr>' +
         '<th><input type="checkbox" id="eb-todos" checked aria-label="Seleccionar todos"></th><th>Fecha</th><th>Descripción</th>' +
         '<th>Categoría</th><th class="num">Monto</th></tr></thead><tbody>' +
@@ -1228,19 +1254,8 @@
     } else if (t.classList.contains('eb-sel')) {
       if (t.checked) delete ebOmitidos[t.value]; else ebOmitidos[t.value] = true;
     } else if (t.classList.contains('eb-cat')) {
-      // La misma categoría para los demás envíos a ese destinatario (p. ej. todos los SINPE "Huevos")
-      var otros = 0;
+      // Solo esta línea; la categoría habitual del destinatario se recalcula al aplicar
       ebElecciones[t.dataset.id] = t.value;
-      if (!esComercioGenerico(t.dataset.clave)) {
-        document.querySelectorAll('.eb-cat').forEach(function (x) {
-          if (x === t || x.dataset.clave !== t.dataset.clave || x.dataset.entrada !== t.dataset.entrada) return;
-          if (!Array.prototype.some.call(x.options, function (o) { return o.value === t.value; })) return;
-          x.value = t.value;
-          ebElecciones[x.dataset.id] = t.value;
-          otros++;
-        });
-      }
-      if (otros) aviso('También se asignó ' + t.value + ' a ' + otros + ' movimiento(s) del mismo destinatario.');
     } else if (t.classList.contains('eb-mov-cat')) {
       cambiarCategoria(t.dataset.id, t.value, true);
     } else if (t.id === 'eb-selector') {
@@ -1252,15 +1267,11 @@
     if (!datos) return;
     if (e.target.id === 'eb-aplicar') {
       var ids = Array.prototype.map.call(document.querySelectorAll('.eb-sel:checked'), function (x) { return x.value; });
-      // Recordar el destinatario de las categorías elegidas a mano, para los próximos estados de cuenta
-      datos.c.soloBanco.forEach(function (x) {
-        var cat = ebElecciones[x.linea.id];
-        var clave = P.claveComercio(x.sugerencia.comercio);
-        if (cat && cat !== x.sugerencia.categoria && ids.indexOf(x.linea.id) >= 0 && !esComercioGenerico(clave)) {
-          estado.reglas[clave] = cat;
-        }
-      });
       var r = P.aplicarConciliacionBanco(datos.eb, datos.c, estado.movimientos, ids, ebElecciones);
+      // La categoría por defecto de cada destinatario pasa a ser la que más se usa (con lo recién agregado)
+      var elegidas = r.movimientos.filter(function (m) { return ebElecciones[m.id]; });
+      estado.movimientos = r.movimientos;
+      elegidas.forEach(function (m) { m.editado = true; actualizarHabitual(m); });
       ebElecciones = {};
       ebOmitidos = {};
       estado.movimientos = r.movimientos.sort(function (a, b) { return a.fecha < b.fecha ? 1 : -1; });

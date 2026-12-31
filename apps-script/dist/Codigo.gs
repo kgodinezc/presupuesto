@@ -387,6 +387,30 @@
     return '💵';
   }
 
+  /**
+   * Categoría habitual de un comercio: la que más se usa en sus movimientos del mismo sentido (entrada o
+   * salida). La categoría automática cuenta como un voto y gana los empates: un solo cambio puntual (p. ej.
+   * una compra de ropa en el súper) no reemplaza a la de siempre.
+   * @param {Array} movimientos
+   * @param {Object} mov movimiento de referencia (da el comercio y el sentido)
+   * @return {string} la categoría habitual, o '' si el comercio no se identifica
+   */
+  function categoriaHabitual(movimientos, mov) {
+    var clave = claveComercio(mov.comercio);
+    if (!clave) return '';
+    var entrada = mov.tipo === 'ingreso';
+    var votos = {};
+    var auto = categorizar({ tipo: entrada ? 'ingreso' : 'gasto', comercio: mov.comercio, descripcion: mov.descripcion });
+    votos[auto] = 1;
+    movimientos.forEach(function (m) {
+      if (!m.categoria || (m.tipo === 'ingreso') !== entrada || claveComercio(m.comercio) !== clave) return;
+      votos[m.categoria] = (votos[m.categoria] || 0) + 1;
+    });
+    var mejor = auto;
+    Object.keys(votos).forEach(function (c) { if (votos[c] > votos[mejor]) mejor = c; });
+    return mejor;
+  }
+
   function esCategoriaAhorro(categoria) {
     for (var i = 0; i < CATEGORIAS_GASTO.length; i++) {
       if (CATEGORIAS_GASTO[i].nombre === categoria) return !!CATEGORIAS_GASTO[i].esAhorro;
@@ -404,6 +428,7 @@
     normalizarTipo: normalizarTipo,
     REGLAS_PREDETERMINADAS: REGLAS_PREDETERMINADAS,
     categorizar: categorizar,
+    categoriaHabitual: categoriaHabitual,
     claveComercio: claveComercio,
     normalizarTexto: normalizarTexto,
     presupuestosPredeterminados: presupuestosPredeterminados,
