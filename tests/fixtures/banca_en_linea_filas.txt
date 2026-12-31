@@ -1,0 +1,24 @@
+12/31/26, 5:25 PM | Banca en Línea
+Buenas tardes, | Persona De Prueba
+Fecha : | 31/12/2026
+Tarjeta de crédito
+Selección de tarjeta | CR 5400-00**-****-2222 MASTERCARD PERSONA/DE PRUEBA |
+MASTERCARD |
+Número de tarjeta: | 5400-00**-****-2222 | Ver estados de cuenta |
+Fecha de pago de contado | : | 21 enero
+Saldo en colones: | 150,000.00 CRC
+Saldo en dÃ³lares: | 20.00 USD
+Disponible para compras
+1,000.00 USD
+Movimientos
+Consulte los movimientos recientes realizados después del último corte de su tarjeta de crédito.
+Movimientos recientes | Ver estado de cuenta >
+Fecha | Concepto | Monto colones | Monto dólares
+5400-00**-****-2222
+PERSONA DE PRUEBA
+08/12/2026 | PAGO RECIBIDO...999 | -100,000.00 CRC
+12/12/2026 | SUPER DE PRUEBA\ SAN JOSE\ CRI | 30,000.00 CRC
+13/12/2026 | DEBITO COMPASS | 3,970.00 CRC
+28/12/2026 | Google GOOGLE*ONE 23A 650-2530000 | 18.00 USD
+28/12/2026 | IVA -Google GOOGLE*ONE 23A-650-2530000 | 2.00 USD
+Los pagos de hoy se reflejarán el día siguiente en el saldo real, y se encuentran restados de los movimientos flotantes.

@@ -243,6 +243,11 @@
       { e: '2. Gasto desde cuentas', v: crc(r.gastosDebito), c: '', s: 'SINPE, transferencias, servicios' }
     ];
     if (r.gastosOtros) kpis.push({ e: 'Efectivo y otros', v: crc(r.gastosOtros), c: '', s: 'Movimientos agregados a mano' });
+    var saldos = P.saldosTarjetas(estado.estadosCuenta, estado.movimientos, { diaCorte: diaCorte() });
+    if (saldos.length) {
+      var deuda = saldos.reduce(function (s, x) { return { CRC: s.CRC + x.saldo.CRC, USD: s.USD + x.saldo.USD }; }, { CRC: 0, USD: 0 });
+      kpis.push({ e: 'Saldo de tarjetas hoy', v: fmtDoble(deuda), c: '', s: 'Para cancelarlas hoy (ver 1. Tarjetas)' });
+    }
     if (r.ahorro) kpis.push({ e: 'Ahorro e inversión', v: crc(r.ahorro), c: '', s: 'Separado del gasto' });
     if (r.transferencias) kpis.push({ e: 'No es gasto', v: crc(r.transferencias), c: '', s: 'Pagos de tarjeta, entre cuentas propias…' });
     $('#kpis').innerHTML = kpis.map(function (k) {
@@ -852,8 +857,11 @@
     mensaje(seccion, 'Leyendo el estado de cuenta…');
     leerItemsPdf(archivo, clave).then(function (items) {
       cerrarClave(seccion);
-      var ec = P.parsearEstadoCuenta(P.agruparFilas(items));
+      var filas = P.agruparFilas(items);
+      var ec = P.parsearEstadoCuenta(filas);
       if (ec.tarjetas.length && ec.fechaCorte) { registrarEstadoTarjeta(ec, seccion); return; }
+      var linea = P.parsearEstadoCuentaLinea(filas, { diaCorte: diaCorte() });
+      if (linea.tarjetas.length && linea.clave) { registrarEstadoTarjeta(linea, seccion); return; }
       var eb = P.parsearEstadoBancario(items);
       if (!eb.fechaCorte || !eb.lineas.length) {
         throw new Error('No se reconoció un estado de cuenta de BAC (tarjeta o cuenta bancaria) en este PDF.');
@@ -907,8 +915,10 @@
     var msj;
     if (ec.parcial) {
       msj = '✅ Estado ' + ec.mesEstado + ' a la fecha (movimientos hasta el ' + fechaCorta(ec.hasta) + ') leído: ' +
-        ec.tarjetas.map(function (t) { return t.cargos.length + ' cargos de la tarjeta ' + t.tarjeta; }).join(', ') +
-        '. Al cargar el estado del cierre, este se reemplaza.';
+        ec.tarjetas.map(function (t) {
+          return t.cargos.length + ' cargos de la tarjeta ' + t.tarjeta +
+            (t.saldoActual ? ' (saldo ' + fmtDoble(t.saldoActual) + ' al ' + fechaCorta(t.saldoActual.fecha) + ')' : '');
+        }).join(', ') + '. Al cargar el estado del cierre, este se reemplaza.';
     } else {
       var dia = +ec.fechaCorte.slice(8, 10);
       msj = '✅ Estado ' + ec.mesEstado + ' leído: ' + ec.tarjetas.length + ' tarjeta(s), corte ' +
@@ -932,6 +942,31 @@
   }
   function fechaCorta(f) { return String(f).slice(0, 10).split('-').reverse().slice(0, 2).join('/'); }
 
+  /** Saldo de cada tarjeta para cancelarla hoy (base del banco + compras de los correos − pagos registrados). */
+  function renderSaldosTarjetas() {
+    var saldos = P.saldosTarjetas(estado.estadosCuenta, estado.movimientos, { diaCorte: diaCorte() });
+    if (!saldos.length) { $('#ec-saldos').innerHTML = ''; return; }
+    var hoy = hoyISO();
+    var fechaHora = function (f) { return fechaCorta(f) + (f.slice(11, 16) && f.slice(11, 16) !== '23:59' ? ' ' + f.slice(11, 16) : ''); };
+    $('#ec-saldos').innerHTML = '<div class="tarjeta"><h2>Saldo actual de las tarjetas <small>para cancelarlas hoy</small></h2>' +
+      '<div class="tabla-envoltura"><table class="tabla"><thead><tr><th>Tarjeta</th><th>Saldo del banco</th>' +
+      '<th class="num">+ Compras después</th><th class="num">− Pagos después</th><th class="num">= Saldo hoy</th>' +
+      '<th>Pago de contado</th></tr></thead><tbody>' +
+      saldos.map(function (s) {
+        var limite = s.fechaLimitePago ? fechaCorta(s.fechaLimitePago) + (s.fechaLimitePago < hoy ? ' <small class="ayuda">(del corte anterior)</small>' : '') : '—';
+        return '<tr><td>' + esc((s.marca ? s.marca + ' ' : '') + '···' + s.tarjeta) + '</td><td>' + fmtDoble(s.base) +
+          '<small class="ayuda">' + (s.base.tipo === 'banca' ? 'Banca en Línea, ' + fechaHora(s.base.fecha) : 'pago de contado al corte del ' + fechaCorta(s.base.fecha)) +
+          '</small></td><td class="num">' + fmtDoble(s.compras) + '<small class="ayuda">' + s.compras.cantidad + ' de los correos</small></td>' +
+          '<td class="num pos">' + fmtDoble(s.pagos) + '<small class="ayuda">' + s.pagos.cantidad + ' pago(s)</small></td>' +
+          '<td class="num"><b>' + fmtDoble(s.saldo) + '</b></td><td>' + limite + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="ayuda">Para dejar la tarjeta en cero hoy, pague el saldo en colones y el de dólares (o su equivalente). Es un estimado: ' +
+      'parte del saldo del banco (el de Banca en Línea o, si no hay, el pago de contado del último estado), suma las compras que ' +
+      'llegaron por correo y el banco aún no había incluido, y resta los pagos registrados después (del estado bancario o de un ' +
+      'estado "a la fecha"). Los cargos que no llegan por correo (peajes Compass, intereses) y los pagos que no estén registrados ' +
+      'en la app pueden hacer variar el monto; para el dato exacto, cargue la página de la tarjeta de Banca en Línea en PDF.</p></div>';
+  }
+
   /** Todos los estados de tarjeta cargados: cuánto de cada uno coincide con los correos. Un clic muestra el detalle. */
   function renderPanoramaTarjetas(lista) {
     $('#ec-panorama').innerHTML = '<div class="tarjeta"><h2>Estados de cuenta cargados <small>toque uno para ver el detalle</small></h2>' +
@@ -944,7 +979,7 @@
         var correo = c.coinciden.filter(function (y) { return !/^Estado de cuenta/.test(y.movimiento.fuente || ''); }).length;
         var ok = !c.soloEstado.length;
         return '<tr data-ec="' + esc(ecClave(x)) + '"' + (ecClave(x) === ecActual ? ' class="actual"' : '') + '><td>' +
-          esc(x.mesEstado) + (x.parcial ? ' <small class="ayuda">a la fecha</small>' : '') + '<small class="ayuda">' +
+          esc(x.mesEstado) + (x.formato === 'banca' ? ' <small class="ayuda">Banca en Línea, ' + fechaCorta(x.consulta) + '</small>' : (x.parcial ? ' <small class="ayuda">a la fecha</small>' : '')) + '<small class="ayuda">' +
           esc(P.etiquetaPeriodo(x.clave, +x.fechaCorte.slice(8, 10))) + '</small></td><td>' +
           x.tarjetas.map(function (t) { return esc((t.marca ? t.marca + ' ' : '') + '···' + t.tarjeta); }).join('<br>') +
           '</td><td class="num">' + cargos + '</td><td class="num pos">' + correo + '</td><td class="num ' + (ok ? '' : 'neg') + '">' +
@@ -955,9 +990,10 @@
   function renderEstadoCuenta() {
     var cont = $('#ec-resultado');
     var lista = estado.estadosCuenta;
-    if (!lista.length) { cont.innerHTML = ''; $('#ec-panorama').innerHTML = ''; return; }
+    if (!lista.length) { cont.innerHTML = ''; $('#ec-panorama').innerHTML = ''; $('#ec-saldos').innerHTML = ''; return; }
     if (!ecActual || !lista.some(function (x) { return ecClave(x) === ecActual; })) ecActual = ecClave(lista[0]);
     renderPanoramaTarjetas(lista);
+    renderSaldosTarjetas();
 
     var ec = lista.filter(function (x) { return ecClave(x) === ecActual; })[0];
     var c = P.conciliar(ec, estado.movimientos);
@@ -983,6 +1019,8 @@
     // Tarjetas
     html += '<div class="tarjeta"><h2>' + esc(ec.mesEstado) + (ec.parcial ? ' a la fecha' : '') + ' <small>periodo ' +
       esc(P.etiquetaPeriodo(ec.clave, +ec.fechaCorte.slice(8, 10))) + '</small></h2>' +
+      (ec.formato === 'banca' ? '<p class="ayuda">🏦 Página de la tarjeta en Banca en Línea, consultada el ' + fechaCorta(ec.consulta) +
+        ': movimientos procesados después del último corte. El saldo que trae se usa en "Saldo actual de las tarjetas".</p>' : '') +
       (ec.parcial ? '<p class="ayuda">📅 Estado parcial con los movimientos registrados hasta el ' + fechaCorta(ec.hasta) +
         '. Todavía no hay pago de contado; al cargar el estado del cierre (PDF), este se reemplaza.</p>' : '') +
       '<div class="tabla-envoltura"><table class="tabla"><thead><tr><th>Tarjeta</th><th class="num">Compras</th>' +

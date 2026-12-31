@@ -123,7 +123,7 @@
       <div class="tarjeta formulario">
         <h2>1. Tarjetas de crédito</h2>
         <p class="ayuda">Cargue el estado de cuenta de cada tarjeta: el PDF de BAC al cierre del periodo o, antes del corte,
-          el Excel "a la fecha". La app verifica cargo por cargo que coincida con las compras que llegaron por correo y le
+          el Excel "a la fecha" o la página de la tarjeta en Banca en Línea impresa en PDF (que además trae el saldo). La app verifica cargo por cargo que coincida con las compras que llegaron por correo y le
           muestra lo que falta. El archivo se lee aquí mismo, en su navegador (no se sube a ningún servidor).</p>
         <label>Estado de cuenta de la tarjeta (PDF o Excel)
           <input id="ec-archivo" type="file" accept="application/pdf,.pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
@@ -133,6 +133,7 @@
         </label>
         <p id="ec-estado" class="ayuda"></p>
       </div>
+      <div id="ec-saldos"></div>
       <div id="ec-panorama"></div>
       <div id="ec-resultado"></div>
     </section>
